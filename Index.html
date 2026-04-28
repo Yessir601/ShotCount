@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Golf Shot Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green: #1a3d1f;
+    --green-mid: #2d6a35;
+    --green-light: #4a9e55;
+    --fairway: #c8e6c9;
+    --sand: #e8d5a3;
+    --white: #f5f0e8;
+    --score-red: #c0392b;
+    --score-blue: #1a5276;
+    --ink: #1a1a1a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--green);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Grass texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(0,0,0,0.04) 3px,
+        rgba(0,0,0,0.04) 6px
+      ),
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 20px,
+        rgba(255,255,255,0.015) 20px,
+        rgba(255,255,255,0.015) 40px
+      );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 390px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px 32px;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    letter-spacing: 3px;
+    color: var(--fairway);
+    opacity: 0.9;
+  }
+
+  .scorecard-btn {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: var(--fairway);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .scorecard-btn:hover { background: rgba(255,255,255,0.18); }
+
+  /* Hole indicator */
+  .hole-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+
+  .hole-label {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 15px;
+    letter-spacing: 3px;
+    color: rgba(200,230,201,0.9);
+  }
+
+  .hole-dots {
+    display: flex;
+    gap: 5px;
+    flex: 1;
+  }
+
+  .hole-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(200,230,201,0.5);
+    background: transparent;
+    transition: all 0.3s;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .hole-dot.played {
+    background: var(--green-light);
+    border-color: #7ecb87;
+  }
+
+  .hole-dot.current {
+    background: var(--sand);
+    border-color: #f0e0b0;
+    box-shadow: 0 0 10px rgba(232,213,163,0.8);
+  }
+
+  /* Par selector */
+  .par-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 36px;
+  }
+
+  .par-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: rgba(200,230,201,0.85);
+    text-transform: uppercase;
+  }
+
+  .par-options {
+    display: flex;
+    gap: 6px;
+  }
+
+  .par-opt {
+    width: 36px;
+    height: 28px;
+    border-radius: 4px;
+    border: 1.5px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.08);
+    color: rgba(200,230,201,0.9);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .par-opt.active {
+    background: var(--green-mid);
+    border-color: #7ecb87;
+    color: #fff;
+    box-shadow: 0 0 8px rgba(74,158,85,0.5);
+  }
+
+  /* BIG COUNTER */
+  .counter-zone {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .hole-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 8px;
+    color: #e8f5e9;
+    text-shadow: 0 0 20px rgba(200,230,201,0.4);
+  }
+
+  .shot-number {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(140px, 40vw, 200px);
+    line-height: 0.9;
+    color: var(--white);
+    text-shadow:
+      0 0 60px rgba(245,240,232,0.15),
+      4px 6px 0 rgba(0,0,0,0.25);
+    transition: transform 0.08s ease, color 0.2s;
+    user-select: none;
+    cursor: pointer;
+    -webkit-user-select: none;
+  }
+
+  .shot-number.bump {
+    transform: scale(1.06);
+  }
+
+  /* Score relative to par */
+  .score-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+  }
+
+  .score-rel {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 2px;
+    padding: 2px 12px;
+    border-radius: 3px;
+    transition: all 0.3s;
+  }
+
+  .score-rel.eagle   { background: #f39c12; color: #000; }
+  .score-rel.birdie  { background: #e74c3c; color: #fff; }
+  .score-rel.par     { background: rgba(255,255,255,0.15); color: var(--fairway); }
+  .score-rel.bogey   { background: rgba(100,149,237,0.6); color: #fff; }
+  .score-rel.double  { background: rgba(100,149,237,0.9); color: #fff; }
+  .score-rel.over    { background: #2c3e50; color: rgba(255,255,255,0.7); }
+  .score-rel.hidden  { opacity: 0; }
+
+  /* Main tap button */
+  .tap-btn {
+    width: 88%;
+    max-width: 320px;
+    height: 88px;
+    border-radius: 16px;
+    border: none;
+    background: linear-gradient(160deg, #3a7d42, #1e5226);
+    color: var(--white);
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    letter-spacing: 5px;
+    cursor: pointer;
+    box-shadow:
+      0 8px 24px rgba(0,0,0,0.35),
+      inset 0 1px 0 rgba(255,255,255,0.15),
+      inset 0 -3px 0 rgba(0,0,0,0.2);
+    transition: all 0.1s ease;
+    position: relative;
+    overflow: hidden;
+    margin-top: 20px;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .tap-btn::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+    transition: left 0.4s;
+  }
+
+  .tap-btn:active {
+    transform: translateY(3px);
+    box-shadow:
+      0 4px 12px rgba(0,0,0,0.35),
+      inset 0 1px 0 rgba(255,255,255,0.1),
+      inset 0 -1px 0 rgba(0,0,0,0.2);
+  }
+
+  .tap-btn:active::before { left: 200%; }
+
+  /* Bottom controls */
+  .controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+    width: 88%;
+    max-width: 320px;
+  }
+
+  .ctrl-btn {
+    flex: 1;
+    height: 48px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    color: rgba(200,230,201,0.7);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .ctrl-btn:hover { background: rgba(255,255,255,0.12); }
+  .ctrl-btn:active { transform: scale(0.97); }
+
+  .ctrl-btn.danger {
+    border-color: rgba(192,57,43,0.4);
+    color: rgba(231,76,60,0.7);
+  }
+  .ctrl-btn.danger:hover { background: rgba(192,57,43,0.15); }
+
+  /* SCORECARD OVERLAY */
+  .scorecard-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,25,12,0.92);
+    z-index: 100;
+    display: flex;
+    align-items: flex-end;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  .scorecard-overlay.open {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  .scorecard {
+    width: 100%;
+    max-width: 390px;
+    margin: 0 auto;
+    background: var(--white);
+    border-radius: 20px 20px 0 0;
+    padding: 28px 24px 40px;
+    transform: translateY(100%);
+    transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .scorecard-overlay.open .scorecard {
+    transform: translateY(0);
+  }
+
+  .sc-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+
+  .sc-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 26px;
+    letter-spacing: 3px;
+    color: var(--green);
+  }
+
+  .sc-close {
+    background: none;
+    border: none;
+    font-size: 22px;
+    color: var(--green);
+    cursor: pointer;
+    opacity: 0.5;
+  }
+
+  .sc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .sc-table th {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(26,61,31,0.5);
+    padding: 4px 6px;
+    text-align: center;
+    border-bottom: 1px solid rgba(26,61,31,0.15);
+  }
+
+  .sc-table td {
+    padding: 6px 6px;
+    text-align: center;
+    color: var(--ink);
+    border-bottom: 1px solid rgba(0,0,0,0.05);
+    font-size: 15px;
+  }
+
+  .sc-table td:first-child { text-align: left; font-size: 12px; color: rgba(26,61,31,0.6); }
+
+  .sc-table tr.current-hole td { background: rgba(74,158,85,0.1); }
+
+  .sc-score {
+    display: inline-block;
+    width: 26px;
+    height: 26px;
+    line-height: 26px;
+    border-radius: 50%;
+    font-family: 'DM Mono', monospace;
+    font-weight: 500;
+  }
+
+  .sc-score.birdie { background: #e74c3c; color: #fff; border-radius: 50%; }
+  .sc-score.eagle  { background: #f39c12; color: #000; border-radius: 50%; }
+  .sc-score.par    { color: var(--ink); }
+  .sc-score.bogey  { border: 1.5px solid #5b8dd9; color: var(--ink); }
+  .sc-score.double { border: 1.5px solid #5b8dd9; box-shadow: 0 0 0 1.5px #5b8dd9; color: var(--ink); }
+
+  .sc-total-row td {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 18px;
+    letter-spacing: 1px;
+    border-top: 2px solid rgba(26,61,31,0.2);
+    padding-top: 10px;
+    color: var(--green);
+  }
+
+  .sc-reset-all {
+    width: 100%;
+    margin-top: 20px;
+    padding: 14px;
+    background: none;
+    border: 1.5px solid rgba(192,57,43,0.35);
+    border-radius: 10px;
+    color: rgba(192,57,43,0.8);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .sc-reset-all:hover { background: rgba(192,57,43,0.08); }
+
+  /* Ripple */
+  .ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.25);
+    transform: scale(0);
+    animation: rippleAnim 0.5s linear;
+    pointer-events: none;
+  }
+
+  @keyframes rippleAnim {
+    to { transform: scale(4); opacity: 0; }
+  }
+
+  /* Volume/side-button hint */
+  .hint {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    color: rgba(200,230,201,0.3);
+    text-align: center;
+    margin-top: 14px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div class="logo">⛳ Caddie</div>
+    <button class="scorecard-btn" onclick="openScorecard()">SCORECARD</button>
+  </div>
+
+  <div class="hole-row">
+    <span class="hole-label">HOLE</span>
+    <div class="hole-dots" id="holeDots"></div>
+  </div>
+
+  <div class="par-row">
+    <span class="par-label">Par</span>
+    <div class="par-options" id="parOptions">
+      <button class="par-opt" onclick="setPar(3)">3</button>
+      <button class="par-opt active" onclick="setPar(4)">4</button>
+      <button class="par-opt" onclick="setPar(5)">5</button>
+    </div>
+  </div>
+
+  <div class="counter-zone">
+    <div class="hole-title" id="holeTitle">HOLE 1</div>
+    <div class="shot-number" id="shotNumber" onclick="addShot()">0</div>
+    <div class="score-badge">
+      <div class="score-rel hidden" id="scoreBadge">–</div>
+    </div>
+    <button class="tap-btn" id="tapBtn" onclick="addShot()">+ SHOT</button>
+    <div class="controls">
+      <button class="ctrl-btn danger" onclick="undoShot()">↩ UNDO</button>
+      <button class="ctrl-btn" onclick="nextHole()">NEXT HOLE →</button>
+    </div>
+  </div>
+
+  <div class="hint">TAP THE BIG NUMBER OR THE BUTTON TO COUNT</div>
+</div>
+
+<!-- Scorecard -->
+<div class="scorecard-overlay" id="scorecardOverlay" onclick="overlayClick(event)">
+  <div class="scorecard" id="scorecardPanel">
+    <div class="sc-header">
+      <span class="sc-title">SCORECARD</span>
+      <button class="sc-close" onclick="closeScorecard()">✕</button>
+    </div>
+    <table class="sc-table">
+      <thead>
+        <tr>
+          <th>HOLE</th>
+          <th>PAR</th>
+          <th>SHOTS</th>
+          <th>+/-</th>
+        </tr>
+      </thead>
+      <tbody id="scBody"></tbody>
+      <tfoot>
+        <tr class="sc-total-row">
+          <td>TOTAL</td>
+          <td id="scTotalPar">–</td>
+          <td id="scTotalShots">–</td>
+          <td id="scTotalDiff">–</td>
+        </tr>
+      </tfoot>
+    </table>
+    <button class="sc-reset-all" onclick="resetAll()">⚠ RESET ENTIRE ROUND</button>
+  </div>
+</div>
+
+<script>
+const HOLES = 18;
+
+let state = {
+  currentHole: 0, // 0-indexed
+  holes: Array.from({ length: HOLES }, () => ({ shots: 0, par: 4 }))
+};
+
+// Load saved state
+try {
+  const saved = localStorage.getItem('caddie_state');
+  if (saved) state = JSON.parse(saved);
+} catch(e) {}
+
+function save() {
+  try { localStorage.setItem('caddie_state', JSON.stringify(state)); } catch(e) {}
+}
+
+function cur() { return state.holes[state.currentHole]; }
+
+function addShot() {
+  cur().shots++;
+  save();
+  render();
+  animateBump();
+}
+
+function undoShot() {
+  if (cur().shots > 0) {
+    cur().shots--;
+    save();
+    render();
+  }
+}
+
+function setPar(p) {
+  cur().par = p;
+  save();
+  render();
+}
+
+function nextHole() {
+  if (state.currentHole < HOLES - 1) {
+    state.currentHole++;
+    save();
+    render();
+  }
+}
+
+function goToHole(idx) {
+  state.currentHole = idx;
+  save();
+  render();
+}
+
+function resetAll() {
+  if (confirm('Reset the entire round?')) {
+    state = {
+      currentHole: 0,
+      holes: Array.from({ length: HOLES }, () => ({ shots: 0, par: 4 }))
+    };
+    save();
+    render();
+    closeScorecard();
+  }
+}
+
+function animateBump() {
+  const el = document.getElementById('shotNumber');
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+  setTimeout(() => el.classList.remove('bump'), 100);
+}
+
+function scoreLabel(diff) {
+  if (diff === 0) return ['par', 'E'];
+  if (diff === -2 || diff <= -2) return ['eagle', diff === -2 ? 'EAGLE' : `${diff}`];
+  if (diff === -1) return ['birdie', 'BIRDIE'];
+  if (diff === 1) return ['bogey', 'BOGEY'];
+  if (diff === 2) return ['double', 'DOUBLE'];
+  if (diff > 2) return ['over', `+${diff}`];
+  return ['hidden', ''];
+}
+
+function render() {
+  const h = cur();
+
+  // Hole title
+  document.getElementById('holeTitle').textContent = `HOLE ${state.currentHole + 1}`;
+
+  // Shot counter
+  document.getElementById('shotNumber').textContent = h.shots;
+
+  // Score badge
+  const badge = document.getElementById('scoreBadge');
+  if (h.shots === 0) {
+    badge.className = 'score-rel hidden';
+    badge.textContent = '–';
+  } else {
+    const diff = h.shots - h.par;
+    const [cls, lbl] = scoreLabel(diff);
+    badge.className = `score-rel ${cls}`;
+    badge.textContent = lbl;
+  }
+
+  // Par options
+  document.querySelectorAll('.par-opt').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.textContent) === h.par);
+  });
+
+  // Hole dots
+  const dots = document.getElementById('holeDots');
+  dots.innerHTML = '';
+  for (let i = 0; i < HOLES; i++) {
+    const d = document.createElement('div');
+    d.className = 'hole-dot';
+    if (i === state.currentHole) d.classList.add('current');
+    else if (state.holes[i].shots > 0) d.classList.add('played');
+    d.onclick = () => goToHole(i);
+    dots.appendChild(d);
+  }
+}
+
+function openScorecard() {
+  buildScorecard();
+  document.getElementById('scorecardOverlay').classList.add('open');
+}
+
+function closeScorecard() {
+  document.getElementById('scorecardOverlay').classList.remove('open');
+}
+
+function overlayClick(e) {
+  if (e.target === document.getElementById('scorecardOverlay')) closeScorecard();
+}
+
+function buildScorecard() {
+  const body = document.getElementById('scBody');
+  body.innerHTML = '';
+  let totalPar = 0, totalShots = 0, totalDiff = 0;
+
+  state.holes.forEach((h, i) => {
+    const diff = h.shots > 0 ? h.shots - h.par : null;
+    const [cls] = diff !== null ? scoreLabel(diff) : ['', ''];
+
+    const tr = document.createElement('tr');
+    if (i === state.currentHole) tr.className = 'current-hole';
+
+    const diffStr = diff === null ? '–' : diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
+    const shotDisplay = h.shots === 0 ? '–' : `<span class="sc-score ${cls}">${h.shots}</span>`;
+
+    tr.innerHTML = `
+      <td>Hole ${i + 1}</td>
+      <td>${h.par}</td>
+      <td>${shotDisplay}</td>
+      <td>${h.shots > 0 ? diffStr : '–'}</td>
+    `;
+    tr.onclick = () => { goToHole(i); closeScorecard(); };
+    body.appendChild(tr);
+
+    totalPar += h.par;
+    if (h.shots > 0) { totalShots += h.shots; totalDiff += h.shots - h.par; }
+  });
+
+  document.getElementById('scTotalPar').textContent = totalPar;
+  document.getElementById('scTotalShots').textContent = totalShots || '–';
+  const td = document.getElementById('scTotalDiff');
+  td.textContent = totalShots ? (totalDiff === 0 ? 'E' : totalDiff > 0 ? `+${totalDiff}` : totalDiff) : '–';
+}
+
+// Keyboard support (volume buttons map to keyboard on some setups)
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); addShot(); }
+  if (e.key === 'ArrowDown' || e.key === 'Backspace') { e.preventDefault(); undoShot(); }
+  if (e.key === 'ArrowRight') nextHole();
+});
+
+render();
+</script>
+</body>
+</html>
